@@ -133,6 +133,15 @@
        * in one call; the host writes both into the session workspace.
        */
       executeAdvice: (datasetId, adviceId) => postJson(`/datasets/${datasetId}/advice/${encodeURIComponent(adviceId)}/execute`, {}),
+      /** Operators of one dataset, ranked by accumulated device time. */
+      listOperators: (datasetId) => getJson(`/datasets/${datasetId}/operators`),
+      /**
+       * 指定算子: build the task **and** generate the AscendC operator project for
+       * one explicitly named operator, bypassing the advice list.
+       */
+      executeOperator: (datasetId, name) => postJson(`/datasets/${datasetId}/operators/${encodeURIComponent(name)}/execute`, {}),
+      /** Task package only (no operator project) for an explicitly named operator. */
+      operatorHandoff: (datasetId, name) => postJson(`/datasets/${datasetId}/operators/${encodeURIComponent(name)}/handoff`, {}),
       analyze: (id, options) => postJson(`/datasets/${id}/analyze`, options),
       postCharts: (id, charts) => postJson(`/datasets/${id}/charts`, { charts }),
       deleteDataset: async (id) => {

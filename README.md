@@ -103,7 +103,7 @@ dsh --profile demo --from-default-profile web --port 3099 --no-open
 | --- | --- | --- |
 | 拖拽/多选上传 | 常规 CSV + 中小 trace | 多个文件作为**一个数据集**依次上传，页面显示字节级上传进度 |
 | 打包上传 | `*_ascend_pt` 目录整体 | 支持 `.zip` / `.tar.gz`（内存内解压，成员大小与数量有上限） |
-| **按路径分析** | GB 级 `trace_view.json` | 服务端**流式**读取，不占上传带宽；默认限制在会话工作区内 |
+| **按路径分析** | GB 级 `trace_view.json` | 服务端**流式**读取，不占上传带宽；**可填任意本地路径**（如需限制回会话工作区，把 `allowOutsideWorkspacePaths` 设为 `false`） |
 
 没有现成产物也可以先试：[`samples/`](samples/README.md) 里已经放了 5 个可直接上传的 zip（共 0.96 MB）——`quickstart.zip`（2 步冒烟）、
 `host-schedule-bound.zip` 与 `host-schedule-bound-optimized.zip`（**优化前 / 优化后一对**，用来试第 6 步）、以及跨卡通信与 NPU 计算两个场景；
@@ -159,6 +159,17 @@ dsh --profile demo --from-default-profile web --port 3099 --no-open
 * 随时「清除对比」即可回到单采集视图；切换主数据集会自动解除配对（不会拿另一份采集当基线）。
 
 对比分析在**宿主侧**完成（`lib/analysis/compare.js`，接口 `GET /api/datasets/<before>/compare?with=<after>`），页面只负责摆放，因此同一套判定标准也适用于报告与自动化调用。
+
+### 3.4b 第 5 步「定向优化指定算子」
+
+建议列表下面的 **定向优化指定算子** 输入框可以**绕过建议项**：填一个算子名（输入框带下拉，列出当前数据集里
+按累计耗时排序的算子），点 **执行**，宿主会直接为这个算子生成任务包与 AscendC 算子工程：
+
+* 算子名支持**精确 / 大小写不敏感 / 唯一子串**三种匹配；命中多个时会返回候选列表而不是猜测；
+* 焦点（kernel / comm / copy / dispatch）由算子的**类别**推导，skill 链、起始动作、验收指标随之切换；
+* 验收主指标是**该算子自己的累计耗时**，并附带一条对应的全局指标（如 `deviceBusyPct` / `commExposedPct`）；
+* 接口：`GET /api/datasets/<id>/operators` 列候选；`POST /api/datasets/<id>/operators/<name>/handoff`
+  只出任务包；`POST .../execute` 连算子工程一起出。
 
 ### 3.5 第 5 步「执行」：把一条建议交给昇腾算子 skills
 

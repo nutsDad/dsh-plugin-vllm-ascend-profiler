@@ -59,6 +59,7 @@
     bindIntake();
     bindCompare();
     bindControls();
+    bindOperatorTarget();
     bindStepper();
     bindBackLink();
     state.gantt = new VAP.GanttView({
@@ -801,6 +802,65 @@
 
   // ── module 3 ────────────────────────────────────────────────────────────
 
+  // ── 指定算子 ─────────────────────────────────────────────────────────────
+
+  /** Populate the operator datalist from the current dataset. */
+  function fillOperatorOptions() {
+    const list = document.getElementById('advice-operator-options');
+    if (list === null) return;
+    const rows = state.viewModel?.operators ?? [];
+    const options = rows.slice(0, 400).map((row) => {
+      const option = document.createElement('option');
+      option.value = row.name;
+      option.label = row.sharePct === undefined
+        ? (row.label ?? row.name)
+        : `${row.label ?? row.name} · ${String(row.sharePct)}%`;
+      return option;
+    });
+    list.replaceChildren(...options);
+  }
+
+  /** 执行 for one explicitly named operator. */
+  async function runOperatorTarget() {
+    const input = document.getElementById('advice-operator');
+    const status = document.getElementById('advice-operator-status');
+    if (input === null || status === null) return;
+    const datasetId = state.viewModel?.datasetId;
+    const name = String(input.value ?? '').trim();
+    if (datasetId === undefined) {
+      status.textContent = '先解析一份数据集';
+      return;
+    }
+    if (name === '') {
+      status.textContent = '请填算子名（可从下拉里选）';
+      return;
+    }
+    status.textContent = `正在为 ${name} 生成任务与算子工程…`;
+    try {
+      const payload = await VAP.api.executeOperator(datasetId, name);
+      const project = payload.task?.project;
+      status.textContent = project?.ok === true
+        ? `已生成 ${project.op}（${String((project.files ?? []).length)} 个文件）→ ${String(project.dir ?? '')}`
+        : `任务包已写入 ${String(payload.task?.artifacts?.dir ?? '')}（算子工程：${String(project?.error ?? '未生成')}）`;
+    } catch (error) {
+      status.textContent = `失败：${error.message}`;
+    }
+  }
+
+  /** Wire the 指定算子 control. */
+  function bindOperatorTarget() {
+    const run = document.getElementById('advice-operator-run');
+    const input = document.getElementById('advice-operator');
+    if (run === null || input === null) return;
+    run.addEventListener('click', () => { void runOperatorTarget(); });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        void runOperatorTarget();
+      }
+    });
+  }
+
   function renderAdvice() {
     const viewModel = state.viewModel;
     if (viewModel === undefined) return;
@@ -825,6 +885,7 @@
     });
     state.adviceView = view;
     el.adviceChain.replaceChildren(view.element);
+    fillOperatorOptions();
   }
 
   /**

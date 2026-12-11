@@ -287,6 +287,19 @@
       </div>
     </div>
     <div id="advice-chain"></div>
+    <div class="advice-target">
+      <div class="advice-target-head">
+        <strong>定向优化指定算子</strong>
+        <span class="hint">不依赖上面的建议项：直接指定一个算子，生成优化任务与 AscendC 算子工程</span>
+      </div>
+      <div class="advice-target-row">
+        <input id="advice-operator" list="advice-operator-options" autocomplete="off"
+               placeholder="算子名，例如 HcclAllReduce / Mul（可下拉选择）">
+        <datalist id="advice-operator-options"></datalist>
+        <button type="button" class="small" id="advice-operator-run">执行</button>
+        <span class="hint" id="advice-operator-status"></span>
+      </div>
+    </div>
   </section>
 
   <!-- ══ 6 优化后导入与前后对比 ═════════════════════════════════════════ -->

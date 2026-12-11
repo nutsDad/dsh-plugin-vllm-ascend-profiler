@@ -589,3 +589,20 @@ button.execute { white-space: nowrap; }
   .handoff-paths dt { margin-top: 4px; }
 }
 
+
+
+/* 指定算子（第 5 步） */
+.advice-target {
+  margin: 18px 0 4px;
+  padding: 14px 16px;
+  border: 1px dashed var(--dsw-alias-border-default, #d8dde6);
+  border-radius: 12px;
+}
+.advice-target-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.advice-target-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.advice-target-row input {
+  flex: 1 1 280px; min-width: 220px; height: 34px; padding: 0 10px;
+  border: 1px solid var(--dsw-alias-border-default, #d8dde6); border-radius: 8px;
+  background: var(--dsw-alias-bg-base, #fff); color: inherit; font: inherit; font-size: 13px;
+}
+.advice-target-row input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary, #1d4ed8); outline-offset: 1px; }

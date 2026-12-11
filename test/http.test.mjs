@@ -141,21 +141,34 @@ test('never leaks files outside the asset root', async () => {
   assert.ok(!encoded.body.includes('"dsh-plugin-vllm-ascend-profiler"'), 'must not leak package.json');
 });
 
-test('rejects a path outside the workspace with an actionable error', async () => {
-  const route = mountPlugin();
+test('accepts any existing local path by default and only guards it when opted out', async () => {
   // Must be a path that exists but lies outside the session workspace; the
   // platform-specific candidate keeps this test meaningful on CI too.
   const outside = process.platform === 'win32'
     ? 'C:\\Windows\\System32\\drivers\\etc\\hosts'
     : '/etc/hosts';
-  const res = await request(route, {
+  const body = JSON.stringify({ path: outside });
+
+  // Default contract: path ingest is not restricted to the session workspace.
+  const permissive = mountPlugin();
+  const accepted = await request(permissive, {
     method: 'POST',
     path: '/vllm-ascend-profiler/api/jobs',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ path: outside }),
+    body,
   });
-  assert.equal(res.status, 403);
-  assert.match(res.json().error, /工作区|路径不存在/);
+  assert.equal(accepted.status, 202, accepted.body.slice(0, 300));
+
+  // Opt-out keeps the old guard for deployments that need it.
+  const strict = mountPlugin({ allowOutsideWorkspacePaths: false });
+  const rejected = await request(strict, {
+    method: 'POST',
+    path: '/vllm-ascend-profiler/api/jobs',
+    headers: { 'content-type': 'application/json' },
+    body,
+  });
+  assert.equal(rejected.status, 403);
+  assert.match(rejected.json().error, /工作区|路径不存在/);
 });
 
 test('ingests a profiling directory by path and serves the dataset', async () => {
@@ -560,6 +573,62 @@ test('an advice item can be handed off to the operator skills', async () => {
     assert.equal(unknown.status, 404);
     assert.match(unknown.json().error, /未知的优化项/);
     assert.ok(unknown.json().knownIds.includes('compute.quantize'));
+  } finally {
+    process.chdir(previous);
+    rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
+test('a named operator can be listed, handed off and generated directly', async () => {
+  const route = mountPlugin();
+  const create = await request(route, {
+    method: 'POST',
+    path: '/vllm-ascend-profiler/api/jobs',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: join(here, 'fixtures', 'prefill-compute-bound'), label: 'prefill-compute-bound' }),
+  });
+  assert.equal(create.status, 202);
+  const job = await waitForJob(route, create.json().id);
+  assert.equal(job.state, 'done', JSON.stringify(job.errors));
+
+  const listed = await request(route, { path: `/vllm-ascend-profiler/api/datasets/${job.datasetId}/operators` });
+  assert.equal(listed.status, 200);
+  const names = listed.json().operators.map((row) => row.name);
+  assert.ok(names.includes('MatMulV2'), `operators must contain MatMulV2: ${names.join(',')}`);
+
+  const workspace = mkdtempSync(join(tmpdir(), 'vap-operator-target-'));
+  const previous = process.cwd();
+  process.chdir(workspace);
+  try {
+    const handoff = await request(route, {
+      method: 'POST',
+      path: `/vllm-ascend-profiler/api/datasets/${job.datasetId}/operators/MatMulV2/handoff`,
+    });
+    assert.equal(handoff.status, 200, handoff.body.slice(0, 300));
+    const task = handoff.json().task;
+    assert.equal(task.adviceId, 'operator-MatMulV2');
+    assert.equal(task.focus, 'kernel');
+    assert.equal(task.operators.length, 1);
+    assert.equal(task.operators[0].name, 'MatMulV2');
+    assert.equal(task.acceptance[0].key, 'operatorTotalUs');
+    assert.ok(task.prompt.includes('MatMulV2'));
+    assert.ok(existsSync(task.artifacts.markdownPath), 'markdown must exist');
+
+    const executed = await request(route, {
+      method: 'POST',
+      path: `/vllm-ascend-profiler/api/datasets/${job.datasetId}/operators/MatMulV2/execute`,
+    });
+    assert.equal(executed.status, 200, executed.body.slice(0, 300));
+    const project = executed.json().task.project;
+    assert.equal(project.ok, true, project.error);
+    assert.equal(project.files.length, 6);
+
+    const unknown = await request(route, {
+      method: 'POST',
+      path: `/vllm-ascend-profiler/api/datasets/${job.datasetId}/operators/NoSuchOperator/execute`,
+    });
+    assert.equal(unknown.status, 404);
+    assert.ok(Array.isArray(unknown.json().candidates), 'unknown operator must list candidates');
   } finally {
     process.chdir(previous);
     rmSync(workspace, { recursive: true, force: true });

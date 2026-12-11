@@ -36,7 +36,7 @@
         # instead of an upload. Paths must stay inside the session workspace
         # unless allowOutsideWorkspacePaths is true.
         allowPathIngest: true
-        allowOutsideWorkspacePaths: false
+        allowOutsideWorkspacePaths: true
         # Optional: exact protobuf field numbers for `.proto` / `.bin` artifacts.
         # Without it those files are decoded generically and their events are
         # marked low-confidence. Example for a schema whose fields are
